@@ -1,0 +1,5 @@
+# TLS-Schlüssel & Zertifikate (lokal, selbst generieren – siehe README)
+certs/
+
+# BunkerWeb Laufzeit-Daten (werden vom Container erzeugt)
+bunkerweb-data/

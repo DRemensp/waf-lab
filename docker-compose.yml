@@ -1,0 +1,113 @@
+services:
+  # ==========================================
+  # 1. DAS BACKEND (Läuft immer)
+  # ==========================================
+  db:
+    image: mariadb:10
+    environment:
+      - MYSQL_ROOT_PASSWORD=root
+      - MYSQL_DATABASE=dvwa
+      - MYSQL_USER=dvwa
+      - MYSQL_PASSWORD=dvwa
+    networks:
+      - lab
+
+  dvwa:
+    image: ghcr.io/digininja/dvwa:latest
+    ports:
+      - "8000:80"
+    environment:
+      - DB_SERVER=db
+      - DB_USER=dvwa
+      - DB_PASSWORD=dvwa
+      - DB_DATABASE=dvwa
+    depends_on:
+      - db
+    networks:
+      - lab
+
+  # ==========================================
+  # 2. WAFs MIT FERTIGEM IMAGE
+  # ==========================================
+  modsec:
+    image: owasp/modsecurity-crs:nginx-alpine
+    profiles: ["modsec"]
+    ports:
+      - "8443:8443"
+    volumes:
+      - ./modsec-rules:/opt/owasp-crs/rules
+      - ./certs/server.crt:/etc/nginx/conf/server.crt
+      - ./certs/server.key:/etc/nginx/conf/server.key
+    environment:
+      - BACKEND=http://dvwa:80
+      - SSL_PORT=8443
+      - NGINX_SSL_CERT=/etc/nginx/conf/server.crt
+      - NGINX_SSL_KEY=/etc/nginx/conf/server.key
+    depends_on:
+      - dvwa
+    networks:
+      - lab
+
+  coraza:
+    image: coreruleset/coraza-crs-docker:caddy-alpine
+    profiles: ["coraza"]
+    ports:
+      - "8443:8443"
+    volumes:
+      - ./coraza-rules:/etc/caddy/rules
+      - ./certs/server.crt:/certs/server.crt
+      - ./certs/server.key:/certs/server.key
+    environment:
+      - BACKEND=http://dvwa:80
+      - SSL_PORT=8443
+      - SSL_CERT=/certs/server.crt
+      - SSL_CERT_KEY=/certs/server.key
+    depends_on:
+      - dvwa
+    networks:
+      - lab
+
+  bunkerweb:
+    image: bunkerity/bunkerweb:latest
+    profiles: ["bunkerweb"]
+    ports:
+      - "8443:8443"
+    volumes:
+      - ./bunkerweb-data:/data
+      - ./certs/server.crt:/certs/server.crt
+      - ./certs/server.key:/certs/server.key
+    environment:
+      - SERVER_NAME=localhost
+      - USE_REVERSE_PROXY=yes
+      - REVERSE_PROXY_URL=/
+      - REVERSE_PROXY_HOST=http://dvwa:80
+      - AUTO_LET_ENCRYPT=no
+      - DISABLE_DEFAULT_CONFIG=no
+      - USE_CUSTOM_HTTPS=yes
+      - CUSTOM_HTTPS_CERT=/certs/server.crt
+      - CUSTOM_HTTPS_KEY=/certs/server.key
+      - HTTPS_PORT=8443
+    depends_on:
+      - dvwa
+    networks:
+      - lab
+
+  # ==========================================
+  # 3. WAFs OHNE IMAGE (Selbst gebaut)
+  # ==========================================
+  naxsi:
+    build: ./waf-naxsi
+    profiles: ["naxsi"]
+    ports:
+      - "8443:443"
+    volumes:
+      - ./naxsi-rules:/etc/nginx/naxsi-rules
+      - ./certs/server.crt:/etc/nginx/ssl/server.crt
+      - ./certs/server.key:/etc/nginx/ssl/server.key
+    depends_on:
+      - dvwa
+    networks:
+      - lab
+
+networks:
+  lab:
